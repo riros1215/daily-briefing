@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Briefing</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg:       #0d1117;
+    --sidebar:  #161b22;
+    --card:     #1c2128;
+    --border:   #30363d;
+    --text:     #e6edf3;
+    --muted:    #8b949e;
+    --us-c:     #58a6ff;
+    --kr-c:     #f0883e;
+    --video-c:  #fb923c;
+    --camera-c: #34d399;
+    --script-c: #fbbf24;
+    --motion-c: #f472b6;
+    --code-c:   #79c0ff;
+    --auto-c:   #d2a8ff;
+    --ai-c:     #a371f7;
+    --stock-c:  #3fb950;
+    --accent:   #238636;
+    --unread:   #1f6feb;
+  }
+  html, body { height: 100%; font-family: -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+
+  /* ── 레이아웃 ── */
+  .layout { display: flex; height: 100vh; overflow: hidden; }
+
+  /* ── 사이드바 ── */
+  .sidebar {
+    width: 230px; min-width: 230px;
+    background: var(--sidebar);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+  }
+  .sidebar-logo {
+    padding: 18px 16px 14px;
+    font-size: 18px; font-weight: 800;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: -0.5px;
+  }
+  .sidebar-logo span { color: var(--ai-c); }
+  .sidebar-date { padding: 9px 16px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--border); }
+
+  /* 그룹 */
+  .nav-group { padding: 10px 0 2px; }
+  .nav-group-label {
+    padding: 4px 16px 5px;
+    font-size: 10px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 1.2px;
+    color: var(--muted);
+  }
+
+  /* 미디어 서브그룹 */
+  .nav-subgroup { padding: 6px 0 2px; }
+  .nav-subgroup-label {
+    padding: 3px 16px 4px 20px;
+    font-size: 10px; font-weight: 600;
+    color: var(--muted); letter-spacing: 0.5px;
+    display: flex; align-items: center; gap: 5px;
+  }
+
+  /* 네비 아이템 */
+  .nav-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 16px;
+    cursor: pointer; transition: background 0.12s;
+    user-select: none; border-radius: 0;
+  }
+  .nav-item.sub-item { padding-left: 30px; }
+  .nav-item:hover { background: rgba(255,255,255,0.05); }
+  .nav-item.active { background: rgba(255,255,255,0.09); }
+
+  .nav-label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .nav-badge {
+    background: var(--unread); color: #fff;
+    font-size: 10px; font-weight: 700;
+    padding: 1px 6px; border-radius: 10px;
+    min-width: 20px; text-align: center;
+  }
+
+  .sidebar-footer {
+    margin-top: auto; padding: 12px 16px;
+    border-top: 1px solid var(--border);
+  }
+  .last-fetch { font-size: 11px; color: var(--muted); line-height: 1.6; }
+
+  /* ── 메인 ── */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
+  .header {
+    padding: 13px 24px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .header-left { display: flex; flex-direction: column; gap: 2px; }
+  .header-title { font-size: 16px; font-weight: 700; }
+  .header-sub { font-size: 12px; color: var(--muted); }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+
+  .btn {
+    padding: 7px 14px; border-radius: 6px; border: none;
+    cursor: pointer; font-size: 13px; font-weight: 600;
+    transition: opacity 0.15s; display: flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn-refresh   { background: var(--accent); color: #fff; }
+  .btn-secondary { background: rgba(255,255,255,0.07); color: var(--text); border: 1px solid var(--border); }
+  .btn.loading   { opacity: 0.6; pointer-events: none; }
+
+  .content { flex: 1; overflow-y: auto; padding: 20px 24px; }
+
+  /* ── 카드 그리드 ── */
+  .news-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 14px;
+  }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+    cursor: pointer; transition: border-color 0.2s, transform 0.15s, opacity 0.3s;
+    position: relative;
+  }
+  .card:hover { border-color: var(--us-c); transform: translateY(-2px); }
+  .card.read { opacity: 0.4; }
+  .card.read:hover { opacity: 0.65; }
+
+  /* 읽지 않음 파란 점 */
+  .unread-dot {
+    position: absolute; top: 14px; right: 14px;
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--unread);
+  }
+
+  .card-meta {
+    display: flex; align-items: center; gap: 8px;
+    padding-right: 20px;
+  }
+  .card-source {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.3px;
+    padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+  }
+  .card-time { font-size: 11px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+
+  .card-title {
+    font-size: 14px; font-weight: 600; line-height: 1.55;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card-summary {
+    font-size: 12px; color: var(--muted); line-height: 1.65;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 2px;
+  }
+  .card-subcat { font-size: 11px; color: var(--muted); }
+  .card-hint { font-size: 11px; color: var(--muted); opacity: 0.5; }
+
+  /* 소스 뱃지 색상 */
+  .cat-미장     { background: rgba(88,166,255,0.15);  color: var(--us-c); }
+  .cat-국장     { background: rgba(240,136,62,0.15);  color: var(--kr-c); }
+  .cat-영상제작  { background: rgba(251,146,60,0.15);  color: var(--video-c); }
+  .cat-카메라\ 구도 { background: rgba(52,211,153,0.15); color: var(--camera-c); }
+  .cat-대사     { background: rgba(251,191,36,0.15);  color: var(--script-c); }
+  .cat-움직임   { background: rgba(244,114,182,0.15); color: var(--motion-c); }
+  .cat-코딩     { background: rgba(121,192,255,0.15); color: var(--code-c); }
+  .cat-자동화   { background: rgba(210,168,255,0.15); color: var(--auto-c); }
+
+  /* ── 모달 ── */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.78); backdrop-filter: blur(5px);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100; opacity: 0; pointer-events: none;
+    transition: opacity 0.22s;
+  }
+  .modal-overlay.show { opacity: 1; pointer-events: all; }
+
+  .modal-box {
+    background: #1c2128; border: 1px solid var(--border); border-radius: 14px;
+    width: 92%; max-width: 640px; max-height: 82vh;
+    display: flex; flex-direction: column;
+    transform: translateY(18px); transition: transform 0.25s;
+    overflow: hidden;
+  }
+  .modal-overlay.show .modal-box { transform: translateY(0); }
+
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 20px 12px; border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .modal-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .modal-time { font-size: 12px; color: var(--muted); }
+  .modal-close {
+    background: none; border: none; color: var(--muted);
+    font-size: 18px; cursor: pointer; padding: 2px 7px; border-radius: 5px;
+    transition: background 0.15s;
+  }
+  .modal-close:hover { background: rgba(255,255,255,0.08); color: var(--text); }
+
+  .modal-body { padding: 22px 22px 18px; overflow-y: auto; flex: 1; }
+  .modal-title {
+    font-size: 19px; font-weight: 700; line-height: 1.55;
+    margin-bottom: 12px;
+  }
+  .modal-original {
+    font-size: 12px; color: var(--muted); font-style: italic;
+    border-left: 2px solid var(--border); padding-left: 10px;
+    margin-bottom: 18px; line-height: 1.5;
+  }
+  .modal-divider {
+    font-size: 10px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+  .modal-summary {
+    font-size: 14px; line-height: 1.8; color: #c9d1d9;
+    white-space: pre-wrap;
+  }
+  .modal-no-summary { font-size: 14px; color: var(--muted); font-style: italic; }
+
+  .modal-footer {
+    display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+    padding: 14px 20px; border-top: 1px solid var(--border); flex-shrink: 0;
+  }
+  .btn-go { background: var(--unread); color: #fff; font-size: 14px; padding: 9px 22px; }
+  .btn-go:hover { background: #388bfd; opacity: 1; }
+
+  /* ── 빈 상태 / 스피너 ── */
+  .spinner-wrap { display: flex; justify-content: center; align-items: center; height: 200px; }
+  .spinner {
+    width: 32px; height: 32px; border-radius: 50%;
+    border: 3px solid var(--border); border-top-color: var(--ai-c);
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty .ei { font-size: 38px; margin-bottom: 12px; }
+  .empty p { font-size: 14px; line-height: 1.8; }
+
+  /* ── 페이지네이션 ── */
+  .pagination { display: flex; justify-content: center; gap: 8px; margin-top: 24px; padding-bottom: 20px; }
+  .page-btn {
+    padding: 6px 14px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--card);
+    color: var(--text); cursor: pointer; font-size: 13px; transition: background 0.15s;
+  }
+  .page-btn:hover { background: rgba(255,255,255,0.07); }
+  .page-btn.active { background: var(--unread); border-color: var(--unread); color: #fff; }
+  .page-btn:disabled { opacity: 0.35; cursor: default; pointer-events: none; }
+
+  /* ── 토스트 ── */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: #238636; color: #fff;
+    padding: 10px 18px; border-radius: 8px; font-size: 13px; font-weight: 500;
+    opacity: 0; transform: translateY(10px);
+    transition: all 0.3s; z-index: 999; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ── 스크롤바 ── */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ── 사이드바 ── -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">Daily<span>Brief</span></div>
+    <div class="sidebar-date" id="sidebarDate"></div>
+
+    <!-- 전체 -->
+    <div class="nav-group">
+      <div class="nav-item active" onclick="selectNav(this,'','')">
+        <span class="nav-label">📰 전체 뉴스</span>
+        <span class="nav-badge" id="badge-all" style="display:none">0</span>
+      </div>
+    </div>
+
+    <!-- 주식 -->
+    <div class="nav-group">
+      <div class="nav-group-label" style="color:var(--stock-c)">📈 주식</div>
+      <div class="nav-item" onclick="selectNav(this,'주식','미장')">
+        <span class="nav-label"><span class="dot" style="background:var(--us-c)"></span>미장 (US)</span>
+        <span class="nav-badge" id="badge-미장" style="display:none">0</span>
+      </div>
+      <div class="nav-item" onclick="selectNav(this,'주식','국장')">
+        <span class="nav-label"><span class="dot" style="background:var(--kr-c)"></span>국장 (KR)</span>
+        <span class="nav-badge" id="badge-국장" style="display:none">0</span>
+      </div>
+    </div>
+
+    <!-- AI 소식 -->
+    <div class="nav-group">
+      <div class="nav-group-label" style="color:var(--ai-c)">🤖 AI 소식</div>
+
+      <!-- 미디어 서브그룹 -->
+      <div class="nav-subgroup">
+        <div class="nav-subgroup-label">🎬 미디어</div>
+        <div class="nav-item sub-item" onclick="selectNav(this,'AI','영상제작')">
+          <span class="nav-label"><span class="dot" style="background:var(--video-c)"></span>영상제작</span>
+          <span class="nav-badge" id="badge-영상제작" style="display:none">0</span>
+        </div>
+        <div class="nav-item sub-item" onclick="selectNav(this,'AI','카메라 구도')">
+          <span class="nav-label"><span class="dot" style="background:var(--camera-c)"></span>카메라 구도</span>
+          <span class="nav-badge" id="badge-카메라 구도" style="display:none">0</span>
+        </div>
+        <div class="nav-item sub-item" onclick="selectNav(this,'AI','대사')">
+          <span class="nav-label"><span class="dot" style="background:var(--script-c)"></span>대사</span>
+          <span class="nav-badge" id="badge-대사" style="display:none">0</span>
+        </div>
+        <div class="nav-item sub-item" onclick="selectNav(this,'AI','움직임')">
+          <span class="nav-label"><span class="dot" style="background:var(--motion-c)"></span>움직임</span>
+          <span class="nav-badge" id="badge-움직임" style="display:none">0</span>
+        </div>
+      </div>
+
+      <div class="nav-item" onclick="selectNav(this,'AI','코딩')">
+        <span class="nav-label"><span class="dot" style="background:var(--code-c)"></span>코딩</span>
+        <span class="nav-badge" id="badge-코딩" style="display:none">0</span>
+      </div>
+      <div class="nav-item" onclick="selectNav(this,'AI','자동화')">
+        <span class="nav-label"><span class="dot" style="background:var(--auto-c)"></span>자동화</span>
+        <span class="nav-badge" id="badge-자동화" style="display:none">0</span>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="last-fetch">마지막 업데이트<br><span id="lastFetch">불러오는 중...</span></div>
+    </div>
+  </aside>
+
+  <!-- ── 메인 ── -->
+  <div class="main">
+    <header class="header">
+      <div class="header-left">
+        <div class="header-title" id="headerTitle">전체 뉴스</div>
+        <div class="header-sub"   id="headerSub">모든 카테고리</div>
+      </div>
+      <div class="header-right">
+        <button class="btn btn-secondary" onclick="markAllRead()">모두 읽음</button>
+        <button class="btn btn-refresh" id="refreshBtn" onclick="doRefresh()">
+          <span id="refreshIcon">↻</span> 새로고침
+        </button>
+      </div>
+    </header>
+
+    <div class="content" id="content">
+      <div class="spinner-wrap"><div class="spinner"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── 미리보기 모달 ── -->
+<div class="modal-overlay" id="modal" onclick="onOverlayClick(event)">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-meta">
+        <span class="card-source" id="modal-source"></span>
+        <span class="modal-time"  id="modal-time"></span>
+      </div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-title"    id="modal-title"></div>
+      <div class="modal-original" id="modal-original" style="display:none"></div>
+      <div class="modal-divider">요약</div>
+      <div id="modal-summary"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal()">닫기</button>
+      <button class="btn btn-go"        onclick="goToArticle()">기사 보기 →</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── 상태 ─────────────────────────────────────────────────────────────────────
+let currentCat = '', currentSub = '', currentPage = 1;
+const PER_PAGE = 20;
+let activeArticle = null;
+let newsCache = {};
+
+// ── 날짜 표시 ─────────────────────────────────────────────────────────────────
+(function() {
+  const d    = new Date();
+  const days = ['일','월','화','수','목','금','토'];
+  document.getElementById('sidebarDate').textContent =
+    `${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 (${days[d.getDay()]})`;
+})();
+
+// ── 네비 선택 ─────────────────────────────────────────────────────────────────
+function selectNav(el, cat, sub) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+  currentCat = cat; currentSub = sub; currentPage = 1;
+
+  let title = sub || cat || '전체 뉴스';
+  let subLabel = sub
+    ? `AI 소식 > 미디어 > ${sub}`
+    : (cat ? `${cat} 전체` : '모든 카테고리');
+  if (cat === '주식') subLabel = `주식 > ${sub}`;
+
+  document.getElementById('headerTitle').textContent = title;
+  document.getElementById('headerSub').textContent   = subLabel;
+  loadNews();
+}
+
+// ── 뉴스 불러오기 ─────────────────────────────────────────────────────────────
+async function loadNews() {
+  document.getElementById('content').innerHTML = '<div class="spinner-wrap"><div class="spinner"></div></div>';
+  const params = new URLSearchParams({ page: currentPage, per_page: PER_PAGE });
+  if (currentCat) params.set('category',    currentCat);
+  if (currentSub) params.set('subcategory', currentSub);
+  try {
+    const res  = await fetch('/api/news?' + params);
+    const data = await res.json();
+    renderNews(data);
+  } catch(e) {
+    document.getElementById('content').innerHTML =
+      '<div class="empty"><div class="ei">⚠️</div><p>뉴스를 불러오지 못했습니다.</p></div>';
+  }
+}
+
+// ── 카드 렌더링 ───────────────────────────────────────────────────────────────
+function timeAgo(s) {
+  if (!s) return '';
+  const diff = (Date.now() - new Date(s).getTime()) / 1000;
+  if (isNaN(diff) || diff < 0) return '';
+  if (diff < 3600)  return Math.floor(diff / 60)   + '분 전';
+  if (diff < 86400) return Math.floor(diff / 3600)  + '시간 전';
+  return Math.floor(diff / 86400) + '일 전';
+}
+function esc(s) {
+  if (!s) return '';
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// 소스 뱃지 CSS 클래스 (공백 포함 키 대응)
+function catClass(sub) {
+  return 'cat-' + sub.replace(/ /g, '\\ ');
+}
+
+function renderNews(data) {
+  const el = document.getElementById('content');
+  if (!data.items || data.items.length === 0) {
+    el.innerHTML = '<div class="empty"><div class="ei">📭</div><p>뉴스가 없습니다.<br>새로고침을 눌러보세요.</p></div>';
+    return;
+  }
+  for (const a of data.items) newsCache[a.id] = a;
+
+  let html = '<div class="news-grid">';
+  for (const a of data.items) {
+    const displayTitle   = esc(a.title_ko   || a.title);
+    const displaySummary = esc(a.summary_ko || a.summary);
+    const readClass = a.is_read ? 'read' : '';
+    const dot       = a.is_read ? '' : '<div class="unread-dot"></div>';
+
+    html += `
+    <div class="card ${readClass}" id="card-${a.id}" onclick="openModal(${a.id})">
+      ${dot}
+      <div class="card-meta">
+        <span class="card-source cat-${esc(a.subcategory)}">${esc(a.source)}</span>
+        <span class="card-time">${timeAgo(a.published_at)}</span>
+      </div>
+      <div class="card-title">${displayTitle}</div>
+      ${displaySummary ? `<div class="card-summary">${displaySummary}</div>` : ''}
+      <div class="card-footer">
+        <span class="card-subcat">${esc(a.subcategory)}</span>
+        <span class="card-hint">눌러서 미리보기</span>
+      </div>
+    </div>`;
+  }
+  html += '</div>';
+
+  // 페이지네이션
+  const total = Math.ceil(data.total / PER_PAGE);
+  if (total > 1) {
+    html += '<div class="pagination">';
+    html += `<button class="page-btn" onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>← 이전</button>`;
+    const s = Math.max(1, currentPage-2), e = Math.min(total, currentPage+2);
+    for (let p=s; p<=e; p++)
+      html += `<button class="page-btn ${p===currentPage?'active':''}" onclick="goPage(${p})">${p}</button>`;
+    html += `<button class="page-btn" onclick="goPage(${currentPage+1})" ${currentPage===total?'disabled':''}>다음 →</button>`;
+    html += '</div>';
+  }
+  el.innerHTML = html;
+}
+
+function goPage(p) {
+  currentPage = p; loadNews();
+  document.getElementById('content').scrollTop = 0;
+}
+
+// ── 모달 ─────────────────────────────────────────────────────────────────────
+function openModal(id) {
+  const a = newsCache[id];
+  if (!a) return;
+  activeArticle = a;
+
+  // 소스 뱃지
+  const srcEl = document.getElementById('modal-source');
+  srcEl.textContent = a.source;
+  srcEl.className   = `card-source cat-${a.subcategory}`;
+
+  document.getElementById('modal-time').textContent = timeAgo(a.published_at);
+
+  // 제목 (번역본 우선)
+  const titleKo   = a.title_ko || a.title;
+  const titleOrig = a.title;
+  document.getElementById('modal-title').textContent = titleKo;
+
+  // 원문 제목 (다를 때만)
+  const origEl = document.getElementById('modal-original');
+  if (titleKo && titleOrig && titleKo !== titleOrig) {
+    origEl.textContent  = '원문: ' + titleOrig;
+    origEl.style.display = 'block';
+  } else {
+    origEl.style.display = 'none';
+  }
+
+  // 요약 (번역본 우선)
+  const summaryEl = document.getElementById('modal-summary');
+  const summary   = a.summary_ko || a.summary;
+  if (summary) {
+    summaryEl.className   = 'modal-summary';
+    summaryEl.textContent = summary;
+  } else {
+    summaryEl.className   = 'modal-no-summary';
+    summaryEl.textContent = '요약 정보가 없습니다.';
+  }
+
+  document.getElementById('modal').classList.add('show');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  document.getElementById('modal').classList.remove('show');
+  document.body.style.overflow = '';
+  activeArticle = null;
+}
+function onOverlayClick(e) {
+  if (e.target === document.getElementById('modal')) closeModal();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ── 기사 보기 → 읽음 처리 후 열기 ───────────────────────────────────────────
+async function goToArticle() {
+  if (!activeArticle) return;
+  const { id, url } = activeArticle;
+  closeModal();
+
+  await fetch(`/api/read/${id}`, { method: 'POST' });
+
+  const card = document.getElementById(`card-${id}`);
+  if (card) {
+    card.classList.add('read');
+    const dot = card.querySelector('.unread-dot');
+    if (dot) dot.remove();
+  }
+  if (newsCache[id]) newsCache[id].is_read = 1;
+  refreshStats();
+
+  window.open(url, '_blank', 'noopener');
+}
+
+// ── 모두 읽음 ─────────────────────────────────────────────────────────────────
+async function markAllRead() {
+  const body = {};
+  if (currentCat) body.category    = currentCat;
+  if (currentSub) body.subcategory = currentSub;
+  await fetch('/api/read-all', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  loadNews(); refreshStats();
+  showToast('모두 읽음 처리했습니다.');
+}
+
+// ── 새로고침 ──────────────────────────────────────────────────────────────────
+async function doRefresh() {
+  const btn  = document.getElementById('refreshBtn');
+  const icon = document.getElementById('refreshIcon');
+  btn.classList.add('loading');
+  icon.style.cssText = 'display:inline-block;animation:spin 0.8s linear infinite';
+  try {
+    const res  = await fetch('/api/refresh', { method: 'POST' });
+    const data = await res.json();
+    showToast(data.message);
+    if (data.last_fetch) document.getElementById('lastFetch').textContent = fmtDate(data.last_fetch);
+    loadNews(); refreshStats();
+  } catch(e) {
+    showToast('오류가 발생했습니다.');
+  } finally {
+    btn.classList.remove('loading');
+    icon.style.cssText = '';
+  }
+}
+
+// ── 통계 배지 업데이트 ────────────────────────────────────────────────────────
+const ALL_SUBS = ['미장','국장','영상제작','카메라 구도','대사','움직임','코딩','자동화'];
+
+async function refreshStats() {
+  try {
+    const res   = await fetch('/api/stats');
+    const data  = await res.json();
+    const stats = data.stats;
+    let totalUnread = 0;
+
+    for (const sub of ALL_SUBS) {
+      let unread = 0;
+      for (const cat of Object.values(stats)) {
+        if (cat[sub]) unread += cat[sub].unread;
+      }
+      const el = document.getElementById(`badge-${sub}`);
+      if (el) { el.textContent = unread; el.style.display = unread ? '' : 'none'; }
+      totalUnread += unread;
+    }
+    const allEl = document.getElementById('badge-all');
+    if (allEl) { allEl.textContent = totalUnread; allEl.style.display = totalUnread ? '' : 'none'; }
+
+    if (data.last_fetch) document.getElementById('lastFetch').textContent = fmtDate(data.last_fetch);
+  } catch(e) {}
+}
+
+// ── 유틸 ─────────────────────────────────────────────────────────────────────
+function fmtDate(s) {
+  if (!s) return '없음';
+  const d = new Date(s);
+  return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ── 초기 로드 ─────────────────────────────────────────────────────────────────
+loadNews();
+refreshStats();
+setInterval(refreshStats, 60000);
+</script>
+</body>
+</html>
